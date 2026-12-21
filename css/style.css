@@ -263,7 +263,13 @@ h1, h2, h3, p, figure { margin: 0; }
   .carousel__ui { display: flex; }
 }
 
+@media (max-width: 899px) {
+  .nav.is-scrolled { background: rgba(250, 245, 239, .97); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .nav.on-hero.is-scrolled { background: rgba(27, 23, 21, .92); }
+}
+
 /* Modo fixado no celular (ScrollTrigger): a faixa para e os cards andam com a rolagem */
+.hstick > .carousel, .hstick > .belt { position: sticky; }
 @media (max-width: 899px) {
   #cuidado { overflow-x: clip; }
   .carousel.is-hpin .carousel__track { overflow: visible; scroll-snap-type: none; }

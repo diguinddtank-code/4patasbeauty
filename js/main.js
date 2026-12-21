@@ -51,43 +51,55 @@
     var items = [].slice.call(track.children);
     var cur = c.querySelector("[data-cur]"), tot = c.querySelector("[data-total]"), bar = c.querySelector("[data-bar]");
     if (tot) tot.textContent = pad2(items.length);
-    var queued = false, styled = false;
-    /* p = progresso 0..1. No modo nativo vem do scrollLeft; no modo fixado (ScrollTrigger) vem da rolagem da página. */
+    var queued = false, styled = false, last = "", geo = { max: 0, pl: 0, x: [], w: [] };
+    /* Medidas lidas uma vez (e de novo só em resize/refresh): nada de ler layout a cada quadro. */
+    function measure() {
+      geo.max = Math.max(0, track.scrollWidth - track.clientWidth);
+      geo.pl = parseFloat(getComputedStyle(track).paddingLeft) || 0;
+      geo.x = items.map(function (it) { return it.offsetLeft; });
+      geo.w = items.map(function (it) { return it.offsetWidth || 1; });
+    }
+    /* p = progresso 0..1. No modo nativo vem do scrollLeft; no modo fixado vem da rolagem da página. */
     function update(pin) {
       queued = false;
       var pinned = c.classList.contains("is-hpin");
-      var max = track.scrollWidth - track.clientWidth;
-      if (max < 4) {
+      if (geo.max < 4) {
         if (styled) { items.forEach(function (it) { it.style.transform = ""; it.style.opacity = ""; }); styled = false; }
         return;
       }
-      var p = pinned ? (typeof pin === "number" ? pin : 0) : track.scrollLeft / max;
+      var p = pinned ? (typeof pin === "number" ? pin : 0) : track.scrollLeft / geo.max;
       p = Math.min(1, Math.max(0, p));
+      var key = p.toFixed(4);
+      if (key === last) return;
+      last = key;
       if (bar) bar.style.transform = "scaleX(" + (1 / items.length + (1 - 1 / items.length) * p).toFixed(4) + ")";
-      var pl = parseFloat(getComputedStyle(track).paddingLeft) || 0;
       var best = 0, bd = Infinity;
-      items.forEach(function (it, i) {
-        var d = (it.offsetLeft - pl - p * max) / it.offsetWidth;
+      for (var i = 0; i < items.length; i++) {
+        var d = (geo.x[i] - geo.pl - p * geo.max) / geo.w[i];
         if (Math.abs(d) < bd) { bd = Math.abs(d); best = i; }
         if (MOTION_OK) {
-          styled = true;
           var k = Math.min(Math.abs(d), 1);
-          it.style.transform = "scale(" + (1 - k * 0.07).toFixed(4) + ")";
-          it.style.opacity = (1 - k * 0.4).toFixed(3);
+          items[i].style.transform = "translateZ(0) scale(" + (1 - k * 0.07).toFixed(4) + ")";
+          items[i].style.opacity = (1 - k * 0.4).toFixed(3);
+          styled = true;
         }
-      });
+      }
       if (p > 0.98) best = items.length - 1;
       if (cur) cur.textContent = pad2(best + 1);
     }
+    c.__measure = function () { measure(); last = ""; };
     c.__update = update;
-    c.__dist = function () { return Math.max(0, track.scrollWidth - track.clientWidth); };
+    c.__dist = function () { return geo.max; };
+    c.__stops = function () { return geo.x.map(function (x) { return geo.max ? Math.min(1, Math.max(0, (x - geo.pl) / geo.max)) : 0; }); };
     var req = function () {
       if (queued || c.classList.contains("is-hpin")) return;
       queued = true;
       requestAnimationFrame(function () { update(); });
     };
     track.addEventListener("scroll", req, { passive: true });
-    window.addEventListener("resize", req);
+    window.addEventListener("resize", function () { measure(); last = ""; req(); });
+    window.addEventListener("load", function () { measure(); last = ""; req(); });
+    measure();
     update();
   });
 
@@ -108,7 +120,7 @@
     measure(); window.addEventListener("resize", measure); window.addEventListener("load", measure);
     function tick(t) {
       var dt = last ? Math.min((t - last) / 16.67, 3) : 1; last = t;
-      if (b.classList.contains("is-hpin")) { x = 0; if (seen) requestAnimationFrame(tick); else last = 0; return; }
+      if (b.classList.contains("is-hpin")) { x = 0; last = 0; sleeping = true; return; }
       if (!drag) {
         cur += ((paused ? 0 : speed) - cur) * 0.05;
         x -= cur * dt + vel * dt;
@@ -119,10 +131,13 @@
       track.style.transform = "translate3d(" + x.toFixed(2) + "px,0,0)";
       if (seen) requestAnimationFrame(tick); else last = 0;
     }
+    var sleeping = false;
+    var wake = function () { if (seen && sleeping && !b.classList.contains("is-hpin")) { sleeping = false; requestAnimationFrame(tick); } };
     new IntersectionObserver(function (e) {
       var was = seen; seen = e[0].isIntersecting;
-      if (seen && !was) requestAnimationFrame(tick);
+      if (seen && !was) { sleeping = false; requestAnimationFrame(tick); }
     }).observe(b);
+    window.addEventListener("resize", function () { setTimeout(wake, 300); });
     b.addEventListener("pointerenter", function (e) { if (e.pointerType === "mouse") paused = true; });
     b.addEventListener("pointerleave", function (e) { if (e.pointerType === "mouse") paused = false; });
     b.addEventListener("pointerdown", function (e) {
@@ -436,45 +451,75 @@
   });
 
   /* =====================================================================
-     Celular: as seções com rolagem lateral viram ScrollTrigger fixado.
-     A faixa para na tela e, enquanto você rola para baixo, os cards
-     andam para o lado (scrub), com encaixe suave em cada card.
+     Celular: as seções com rolagem lateral param na tela e os cards
+     andam para o lado com a rolagem, encaixando em cada card.
+     A parada é CSS sticky (feita pelo próprio navegador, sem tranco);
+     o ScrollTrigger só move a faixa (scrub) e cuida do encaixe.
+     Medidas ficam em cache: nenhum quadro lê layout.
      ===================================================================== */
   function nearest(list, v) {
     return list.reduce(function (a, b) { return Math.abs(b - v) < Math.abs(a - v) ? b : a; });
   }
-  function hpin(opts) {
-    /* opts: box (o que fica fixo), track (o que anda), items, dist(), onProgress(p), priority */
-    var stops = function () {
-      var d = opts.dist() || 1, pl = parseFloat(getComputedStyle(opts.track).paddingLeft) || 0;
-      return opts.items.map(function (it) { return Math.min(1, Math.max(0, (it.offsetLeft - pl) / d)); });
-    };
-    var report = function () { opts.onProgress(gsap.getProperty(opts.track, "x") / -(opts.dist() || 1)); };
-    gsap.set(opts.track, { x: 0 });
-    return gsap.to(opts.track, {
-      x: function () { return -opts.dist(); }, ease: "none",
-      onUpdate: report,
-      scrollTrigger: {
-        trigger: opts.box, start: "center center+=34", end: function () { return "+=" + Math.round(opts.dist() * 1.15); },
-        pin: true, scrub: 0.5, anticipatePin: 1, invalidateOnRefresh: true, refreshPriority: opts.priority,
-        snap: { snapTo: function (v) { return nearest(stops(), v); }, duration: { min: 0.25, max: 0.6 }, delay: 0.06, ease: "power2.inOut", inertia: false },
-        onRefresh: report
-      }
+  function hstick(o) {
+    /* o: box (fica parado), track (anda), stops() 0..1, dist(), measure(), onProgress(p), priority */
+    var wrap = document.createElement("div");
+    wrap.className = "hstick";
+    o.box.parentNode.insertBefore(wrap, o.box);
+    wrap.appendChild(o.box);
+    var geo = { d: 0, top: 76, s: [0] };
+    function measure() {
+      gsap.set(o.track, { x: 0 });
+      o.measure();
+      geo.d = o.dist();
+      geo.s = o.stops();
+      var h = o.box.offsetHeight;
+      geo.top = Math.max(76, Math.round((window.innerHeight - h) / 2 + 34));
+      o.box.style.top = geo.top + "px";
+      wrap.style.height = Math.round(h + geo.d * 1.15) + "px";
+    }
+    measure();
+    var setX = gsap.quickSetter(o.track, "x", "px");
+    var st = ScrollTrigger.create({
+      trigger: wrap,
+      start: function () { return "top " + geo.top; },
+      end: function () { return "+=" + Math.round(geo.d * 1.15); },
+      invalidateOnRefresh: true, refreshPriority: o.priority,
+      onRefreshInit: measure,
+      snap: { snapTo: function (v) { return nearest(geo.s, v); }, duration: { min: 0.25, max: 0.6 }, delay: 0.06, ease: "power2.inOut", inertia: false },
+      onUpdate: function (self) { move(self.progress); },
+      onRefresh: function (self) { move(self.progress, true); }
     });
+    /* Suaviza só um pouco (scrub curto) sem criar tween novo a cada evento de scroll. */
+    var cur = 0, target = 0, ticking = false;
+    function frame() {
+      cur += (target - cur) * 0.28;
+      if (Math.abs(target - cur) < 0.0005) cur = target;
+      setX(-cur * geo.d);
+      o.onProgress(cur);
+      if (cur !== target) requestAnimationFrame(frame); else ticking = false;
+    }
+    function move(p, now) {
+      target = p;
+      if (now) { cur = p; setX(-cur * geo.d); o.onProgress(cur); return; }
+      if (!ticking) { ticking = true; requestAnimationFrame(frame); }
+    }
+    return function () {
+      st.kill();
+      gsap.set(o.track, { clearProps: "transform" });
+      o.box.style.top = "";
+      wrap.parentNode.insertBefore(o.box, wrap);
+      wrap.remove();
+    };
   }
 
-  mm.add(MQ.motion + " and (min-width: 900px)", function () {
-    var pl = $$(".pillar");
-    if (pl.length) gsap.fromTo(pl, { y: 50, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: 0.9, stagger: 0.12, ease: ease, clearProps: "transform", scrollTrigger: { trigger: pl[0].parentNode, start: "top 85%", once: true } });
-  });
-
   mm.add(MQ.motion + " and (max-width: 899px)", function () {
+    var undo = [];
     var carousels = $$("[data-carousel]");
     carousels.forEach(function (c, i) {
       var track = c.querySelector("[data-track]");
       c.classList.add("is-hpin");
       track.scrollLeft = 0;
-      hpin({ box: c, track: track, items: [].slice.call(track.children), dist: c.__dist, onProgress: c.__update, priority: 20 - i });
+      undo.push(hstick({ box: c, track: track, dist: c.__dist, stops: c.__stops, measure: c.__measure, onProgress: c.__update, priority: 20 - i }));
     });
 
     var belt = document.querySelector("[data-belt]");
@@ -484,21 +529,32 @@
       var bbar = belt.querySelector("[data-belt-bar]"), bcur = belt.querySelector("[data-belt-cur]"), btot = belt.querySelector("[data-belt-total]");
       if (btot) btot.textContent = pad2(reviews.length);
       belt.classList.add("is-hpin");
-      var bdist = function () { return Math.max(0, bt.scrollWidth - bt.parentNode.clientWidth); };
-      hpin({
-        box: belt, track: bt, items: reviews, dist: bdist, priority: 1,
+      var bg = { d: 0, pl: 0, x: [] }, lastKey = "";
+      undo.push(hstick({
+        box: belt, track: bt, priority: 1,
+        measure: function () {
+          bg.d = Math.max(0, bt.scrollWidth - belt.clientWidth);
+          bg.pl = parseFloat(getComputedStyle(bt).paddingLeft) || 0;
+          bg.x = reviews.map(function (li) { return li.offsetLeft; });
+        },
+        dist: function () { return bg.d; },
+        stops: function () { return bg.x.map(function (x) { return bg.d ? Math.min(1, Math.max(0, (x - bg.pl) / bg.d)) : 0; }); },
         onProgress: function (p) {
           p = Math.min(1, Math.max(0, p || 0));
+          var key = p.toFixed(4);
+          if (key === lastKey) return;
+          lastKey = key;
           if (bbar) bbar.style.transform = "scaleX(" + (1 / reviews.length + (1 - 1 / reviews.length) * p).toFixed(4) + ")";
           if (bcur) bcur.textContent = pad2(Math.min(reviews.length, Math.round(p * (reviews.length - 1)) + 1));
         }
-      });
+      }));
     }
 
     ScrollTrigger.sort();
 
     return function () {
-      carousels.forEach(function (c) { c.classList.remove("is-hpin"); c.__update(); });
+      undo.forEach(function (fn) { fn(); });
+      carousels.forEach(function (c) { c.classList.remove("is-hpin"); c.__measure(); c.__update(); });
       if (belt) belt.classList.remove("is-hpin");
     };
   });
