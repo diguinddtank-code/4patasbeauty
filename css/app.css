@@ -1,4 +1,4 @@
-/* 4 Patas Beauty: a previa. O site e o banho. */
+/* 4 Patas Beauty: o site e o banho. */
 @font-face{font-family:Anybody;src:url(../fontes/anybody.woff2) format("woff2");font-weight:100 900;font-stretch:50% 150%;font-display:swap}
 @font-face{font-family:Atkinson;src:url(../fontes/atkinson.woff2) format("woff2");font-weight:200 800;font-display:swap}
 :root{
@@ -85,26 +85,37 @@ address{font-style:normal}
 .gaiola__a,.gaiola__b{display:block}
 .mov .gaiola__b{position:absolute;left:0;right:0;bottom:0;visibility:hidden}
 .gaiola__p{position:relative;max-width:36ch;margin:clamp(14px,2.6svh,28px) var(--m) 0;text-align:center;font-weight:600;color:#fff;text-wrap:balance}
-.gaiola__caes{position:absolute;inset:auto 0 0;display:flex;justify-content:center;align-items:flex-end;height:50svh;padding-bottom:3svh}
-.gaiola__caes img{height:100%;width:auto;max-width:none;margin:0 -2.4vw}
-.gaiola__caes img:nth-child(2){order:-1;height:104%}
-.gaiola__caes img:nth-child(1){z-index:2;height:88%}
-.gaiola__barras{position:absolute;inset:0;pointer-events:none}
-.gaiola__barras b{position:absolute;left:0;top:0;background:url(../img/pecas/barra.webp) center/100% 100%;will-change:transform}
+.gaiola__cena{background:radial-gradient(70% 60% at 50% 62%,#3c504d,#22302f 60%,#172221)}
+/* os tres inteiros, dentro da gaiola: dois atras, o Luck na frente */
+.gaiola__caes{--h:min(50svh,40vw);isolation:isolate;position:absolute;left:0;right:0;bottom:4.4svh;height:var(--h);width:calc(var(--h)*1.72);margin:0 auto}
+.gaiola__caes::before{content:"";position:absolute;left:-4%;right:-4%;bottom:-3%;height:15%;background:radial-gradient(50% 50% at 50% 50%,rgba(10,20,20,.42),rgba(10,20,20,0))}
+.gaiola__caes img{position:absolute;bottom:0;height:100%;width:auto;max-width:none}
+.gaiola__caes img:nth-child(1){left:calc(50% - var(--h)*.30);height:80%;bottom:-1.5%;z-index:2}
+.gaiola__caes img:nth-child(2){left:0}
+.gaiola__caes img:nth-child(3){right:0}
+.gaiola__barras{position:absolute;inset:0;pointer-events:none;overflow:clip}
+.gaiola__barras b{position:absolute;left:0;top:0;will-change:transform}
+.gaiola__barras .vara{background:url(../img/pecas/vara.webp) center/100% 100%}
+/* sombra da grade na parede e nos pelos */
+.gaiola__barras .vara::before{content:"";position:absolute;inset:0 -46% 0 78%;z-index:-1;background:linear-gradient(90deg,rgba(6,14,14,.5),rgba(6,14,14,0))}
+.gaiola__barras .travessa{background:url(../img/pecas/travessa.webp) center/100% 100%;box-shadow:0 12px 14px -5px rgba(6,14,14,.42)}
+.gaiola__barras i{position:absolute;top:50%;aspect-ratio:.832;translate:-50% -50%;background:url(../img/pecas/bracadeira.webp) center/100% 100%}
+.gaiola__barras .cadeado{z-index:2}
+.gaiola__barras u,.gaiola__barras s{position:absolute;inset:0;background:url(../img/pecas/cadeado-alca.webp) center/100% 100%}
+.gaiola__barras s{background-image:url(../img/pecas/cadeado-corpo.webp)}
 @media(max-width:760px){
   .gaiola__t{font-size:24vw;font-stretch:86%;padding-top:calc(76px + 3svh);padding-bottom:.86em}
   .mov .gaiola__b{bottom:0}
-  .gaiola__caes{height:39svh}
-  .gaiola__caes img{margin:0 -9vw}
-  .gaiola__caes img:nth-child(1){height:84%}
+  .gaiola__caes{--h:min(39svh,79vw);width:calc(var(--h)*1.17)}
 }
-@media(max-width:760px) and (max-height:620px){.gaiola__caes{height:32svh}}
+@media(max-width:760px) and (max-height:620px){.gaiola__caes{--h:33svh}}
 
 html:not(.mov) .gaiola{height:auto;background:var(--rosa)}
 html:not(.mov) .gaiola__cor,html:not(.mov) .gaiola__barras{display:none}
 html:not(.mov) .gaiola__cena{position:relative;height:auto;padding-bottom:0}
 html:not(.mov) .gaiola__t{font-size:min(15vw,24svh);padding-bottom:0}
-html:not(.mov) .gaiola__caes{position:relative;inset:auto;height:44svh;margin-top:28px}
+html:not(.mov) .gaiola__cena{background:var(--rosa)}
+html:not(.mov) .gaiola__caes{position:relative;bottom:auto;margin:28px auto 0}
 
 /* 3. bancada */
 .bancada{position:relative;background:var(--sol)}
